@@ -1,12 +1,90 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body {
-  @apply bg-slate-100 text-slate-900;
-  font-family: "IBM Plex Sans", system-ui, sans-serif;
+
+:root {
+  color-scheme: dark;
+  --desk: #1b3a4b;
+  --screen: #08191f;
+  --raised: #102a33;
+  --line: #24505c;
+  --text: #d6f0ea;
+  --dim: #83aaa9;
+  --amber: #ffbd44;
 }
-h1,
-h2,
-.display {
-  font-family: "IBM Plex Sans Condensed", sans-serif;
+body {
+  color: var(--text);
+  background: radial-gradient(circle at 50% 0, #2d6070, var(--desk) 55%, #10242f) fixed;
+  font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  line-height: 1.6;
+}
+.shell { @apply min-h-screen px-3 py-6 sm:py-12; }
+.window {
+  @apply max-w-4xl mx-auto rounded-xl overflow-hidden;
+  background: var(--screen);
+  border: 1px solid var(--line);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+.bar {
+  @apply flex items-center gap-2 px-4 py-3 text-sm;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+}
+.dot { @apply w-3 h-3 rounded-full; }
+h1 { @apply text-3xl sm:text-5xl font-extrabold leading-tight tracking-tight; }
+h2 { @apply text-xl sm:text-2xl font-bold; }
+.cursor {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.9em;
+  margin-left: 0.2em;
+  vertical-align: -0.08em;
+  background: var(--amber);
+  animation: blink 1s steps(1) infinite;
+}
+.prompt {
+  @apply mt-8 flex flex-wrap items-center gap-3 rounded-lg p-3;
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+.prompt:focus-within { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(255, 189, 68, 0.2); }
+.prompt input { @apply flex-1 min-w-0 bg-transparent outline-none text-lg; }
+.run {
+  @apply w-full sm:w-auto rounded px-5 py-2 font-bold;
+  background: var(--amber);
+  color: var(--screen);
+}
+.run:disabled { opacity: 0.6; }
+.chip {
+  @apply inline-block rounded px-2 py-1 mr-2 mt-1 text-sm;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.chip:hover:enabled { border-color: var(--amber); }
+.chip[aria-pressed="true"] { background: var(--text); color: var(--screen); }
+.chip:disabled { opacity: 0.4; }
+a { color: #7fd6ff; text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.dim { color: var(--dim); }
+.amber { color: var(--amber); }
+.high { color: #ff7a6e; }
+.medium { color: var(--amber); }
+.low { color: #7fd6ff; }
+.pass { color: #4fe39a; }
+.grade { @apply font-extrabold my-2; font-size: 6rem; line-height: 1; color: var(--amber); text-shadow: 0 0 24px rgba(255, 189, 68, 0.45); }
+.rule { border-top: 1px dashed var(--line); }
+.shot { @apply rounded-lg overflow-hidden; border: 1px solid var(--line); background: var(--raised); }
+.shot figcaption { @apply px-3 py-1 text-xs; color: var(--dim); border-top: 1px solid var(--line); }
+.row { @apply py-3; border-bottom: 1px solid var(--line); }
+.row summary { list-style: none; }
+.row summary::-webkit-details-marker { display: none; }
+.fix::after { content: " +"; }
+details[open] .fix::after { content: " −"; }
+pre { @apply mt-3 overflow-x-auto rounded p-3 text-sm; background: var(--raised); }
+.spin { display: inline-block; animation: spin 0.8s linear infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cursor, .spin { animation: none; }
 }

@@ -1,35 +1,35 @@
-import { FormEvent, useState } from "react";
-import type { Report, Severity } from "./types";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import type { Finding, Report, Severity } from "./types";
 
 const order: Severity[] = ["high", "medium", "low", "pass"];
-const label = {
-  high: "High risk",
-  medium: "Medium risk",
-  low: "Low risk",
-  pass: "Passed",
-};
-const color = {
-  high: "border-red-600 text-red-700",
-  medium: "border-amber-500 text-amber-700",
-  low: "border-sky-500 text-sky-700",
-  pass: "border-emerald-600 text-emerald-700",
-};
+const tag = { high: "FAIL", medium: "WARN", low: "NOTE", pass: " OK " };
+const label = { high: "High risk", medium: "Medium risk", low: "Low risk", pass: "Passed" };
+const steps = [
+  "Opening a secure connection",
+  "Reading the TLS certificate",
+  "Inspecting headers and cookies",
+  "Asking Mozilla Observatory",
+  "Writing the report",
+];
 
 export default function App() {
   const [url, setUrl] = useState("");
+  const [target, setTarget] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function scan(e: FormEvent) {
-    e.preventDefault();
+  async function scan(value: string) {
+    if (busy || !value.trim()) return;
+    setUrl(value);
+    setTarget(value.trim());
     setBusy(true);
     setError("");
     setReport(null);
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: value }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -41,123 +41,244 @@ export default function App() {
     }
   }
 
-  const issues = report?.findings.filter((f) => f.severity !== "pass").length;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    scan(url);
+  }
 
   return (
-    <>
-      <header className="bg-blue-950 text-white px-5 py-14">
-        <div className="max-w-2xl mx-auto">
-          <h1 className="text-4xl sm:text-5xl">Is your website locked down?</h1>
-          <p className="mt-3 text-blue-200">
-            Check HTTPS, security headers and cookies. Nothing is attacked or
-            changed.
+    <div className="shell">
+      <div className="window">
+        <div className="bar">
+          <span className="dot bg-[#ff6b5e]" />
+          <span className="dot bg-[#ffbd44]" />
+          <span className="dot bg-[#3ddc84]" />
+          <span className="flex-1 text-center truncate">sitecheck: ~/{report?.host ?? "scan"}</span>
+          <span className="w-12" />
+        </div>
+
+        <div className="p-4 sm:p-8">
+          <h1>
+            Is your website locked down?
+            <span className="cursor" aria-hidden="true" />
+          </h1>
+          <p className="mt-3 dim">
+            Checks HTTPS, security headers and cookies. Nothing is attacked or changed.
           </p>
-          <form
-            onSubmit={scan}
-            className="mt-8 flex flex-col sm:flex-row gap-2"
-          >
+
+          <form onSubmit={submit} className="prompt">
+            <label htmlFor="url" className="amber shrink-0">$ scan</label>
             <input
+              id="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               required
-              aria-label="Website address"
+              autoFocus
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="example.com"
-              className="flex-1 rounded px-4 py-3 text-slate-900"
             />
-            <button
-              disabled={busy}
-              className="rounded bg-amber-400 px-6 py-3 font-semibold text-blue-950 disabled:opacity-60"
-            >
-              {busy ? "Scanning…" : "Scan website"}
+            <button className="run" disabled={busy}>
+              {busy ? "Scanning…" : "Run scan"}
             </button>
           </form>
-        </div>
-      </header>
 
-      <main className="max-w-2xl mx-auto px-5 py-8" aria-live="polite">
-        {error && (
-          <p role="alert" className="border-l-4 border-red-600 bg-white p-4">
-            {error}
+          {!report && !busy && (
+            <p className="mt-3 dim text-sm">
+              Or try{" "}
+              {["github.com", "wikipedia.org", "example.com"].map((d) => (
+                <button key={d} type="button" className="chip" onClick={() => scan(d)}>
+                  {d}
+                </button>
+              ))}
+            </p>
+          )}
+
+          <div aria-live="polite">
+            {busy && <Progress target={target} />}
+            {error && (
+              <p role="alert" className="mt-6 high">
+                error: {error}
+              </p>
+            )}
+          </div>
+          {report && <Results key={report.host} report={report} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Progress({ target }: { target: string }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setStep((s) => Math.min(s + 1, steps.length - 1)), 1100);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="mt-6">
+      <p className="dim break-all">Scanning {target}</p>
+      {steps.slice(0, step + 1).map((s, i) => (
+        <p key={s} className={i < step ? "dim" : "amber"}>
+          {i < step ? "✓" : <span className="spin">/</span>} {s}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function Results({ report }: { report: Report }) {
+  const [filter, setFilter] = useState<Severity | "all">("all");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, []);
+
+  const { findings, observatory } = report;
+  const count = (s: Severity) => findings.filter((f) => f.severity === s).length;
+  const passed = count("pass");
+  const filled = Math.round((passed / findings.length) * 20);
+  const shown = findings
+    .filter((f) => filter === "all" || f.severity === filter)
+    .sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity));
+
+  return (
+    <div ref={ref} className="mt-8 pt-6 rule">
+      <div className="grid gap-6 md:grid-cols-2 items-start">
+        <div>
+          <h2 className="break-all">{report.host}</h2>
+          {observatory ? (
+            <>
+              <p className="grade">{observatory.grade}</p>
+              <a href={observatory.details_url} target="_blank" rel="noreferrer">
+                Mozilla Observatory score: {observatory.score}
+              </a>
+            </>
+          ) : (
+            <p className="dim mt-3">Mozilla Observatory grade unavailable.</p>
+          )}
+          <p className="mt-4" role="img" aria-label={`${passed} of ${findings.length} checks passed`}>
+            <span className="pass">{"█".repeat(filled)}</span>
+            <span className="dim">{"░".repeat(20 - filled)}</span>
           </p>
+          <p>
+            {passed} of {findings.length} checks passed
+          </p>
+        </div>
+        <Screenshot host={report.host} />
+      </div>
+
+      <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label="Filter results">
+        {(["all", ...order] as const).map((s) => (
+          <button
+            key={s}
+            className="chip"
+            aria-pressed={filter === s}
+            disabled={s !== "all" && !count(s)}
+            onClick={() => setFilter(s)}
+          >
+            {s === "all" ? `All ${findings.length}` : `${label[s]} ${count(s)}`}
+          </button>
+        ))}
+      </div>
+
+      <ul className="mt-4">
+        {shown.map((f) => (
+          <Row key={f.title} finding={f} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// WordPress mShots returns a 400px placeholder while the capture is being made.
+function Screenshot({ host }: { host: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const timer = useRef<number>(undefined);
+  const site = `https://${host}`;
+  const src = `https://s.wordpress.com/mshots/v1/${encodeURIComponent(site)}?w=1200&h=750&r=${attempt}`;
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  return (
+    <figure className="shot">
+      <a href={site} target="_blank" rel="noreferrer" className="block aspect-[8/5] relative">
+        {state !== "ready" && (
+          <span className="absolute inset-0 grid place-items-center dim text-sm p-4 text-center">
+            {state === "failed" ? "Screenshot unavailable. Open the site." : "Capturing screenshot…"}
+          </span>
         )}
-        {report && (
-          <>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-2xl break-all">{report.host}</h2>
-                <p>{issues} issue(s) found</p>
-                {report.observatory ? (
-                  <a
-                    className="underline text-blue-800"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={report.observatory.details_url}
-                  >
-                    Mozilla Observatory score: {report.observatory.score}
-                  </a>
-                ) : (
-                  <p>Mozilla Observatory grade unavailable.</p>
-                )}
-              </div>
-              {report.observatory && (
-                <div className="display shrink-0 -rotate-6 rounded-full border-4 border-blue-950 w-24 h-24 grid place-items-center text-4xl text-blue-950">
-                  {report.observatory.grade}
-                </div>
-              )}
-            </div>
-            <ul className="mt-6 space-y-2">
-              {[...report.findings]
-                .sort(
-                  (a, b) =>
-                    order.indexOf(a.severity) - order.indexOf(b.severity),
-                )
-                .map((f) => (
-                  <li
-                    key={f.title}
-                    className={`bg-white border-l-4 p-4 ${color[f.severity]}`}
-                  >
-                    <div className="flex justify-between gap-3">
-                      <strong className="text-slate-900">{f.title}</strong>
-                      <span className="text-sm shrink-0">
-                        {label[f.severity]}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-slate-700 break-words">
-                      {f.detail}
-                    </p>
-                    {f.guide && (
-                      <details className="mt-2 text-slate-700">
-                        <summary className="cursor-pointer font-semibold text-blue-800">
-                          How to fix
-                        </summary>
-                        <ol className="mt-2 list-decimal pl-5 space-y-1">
-                          {f.guide.steps.map((step) => (
-                            <li key={step}>{step}</li>
-                          ))}
-                        </ol>
-                        <pre className="mt-2 overflow-x-auto rounded bg-slate-100 p-3 text-sm">
-                          <code>{f.guide.example}</code>
-                        </pre>
-                        <p className="mt-2 text-sm">
-                          Then scan again. Go further with{" "}
-                          <a
-                            className="underline text-blue-800"
-                            target="_blank"
-                            rel="noreferrer"
-                            href={f.guide.tool.url}
-                          >
-                            {f.guide.tool.name}
-                          </a>
-                          .
-                        </p>
-                      </details>
-                    )}
-                  </li>
-                ))}
-            </ul>
-          </>
+        {state !== "failed" && (
+          <img
+            src={src}
+            alt={`Screenshot of ${host}`}
+            className={`w-full h-full object-cover object-top ${state === "ready" ? "" : "opacity-0"}`}
+            onError={() => setState("failed")}
+            onLoad={(e) => {
+              if (e.currentTarget.naturalWidth > 400) setState("ready");
+              else if (attempt < 8) timer.current = window.setTimeout(() => setAttempt(attempt + 1), 3000);
+              else setState("failed");
+            }}
+          />
         )}
-      </main>
+      </a>
+      <figcaption>Screenshot by WordPress mShots</figcaption>
+    </figure>
+  );
+}
+
+function Row({ finding: f }: { finding: Finding }) {
+  const [copied, setCopied] = useState(false);
+  const head = (
+    <>
+      <span className={`${f.severity} whitespace-pre shrink-0`} title={label[f.severity]}>
+        [{tag[f.severity]}]
+      </span>
+      <span className="flex-1 min-w-0">
+        <strong>{f.title}</strong>
+        <span className="block dim text-sm break-words">{f.detail}</span>
+      </span>
     </>
+  );
+  if (!f.guide) return <li className="row flex gap-3">{head}</li>;
+  const { guide } = f;
+  return (
+    <li className="row">
+      <details>
+        <summary className="flex gap-3 cursor-pointer">
+          {head}
+          <span className="fix shrink-0 amber text-sm">How to fix</span>
+        </summary>
+        <div className="mt-3 sm:ml-20">
+          <ol className="list-decimal pl-5 space-y-1">
+            {guide.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+          <pre>
+            <code>{guide.example}</code>
+          </pre>
+          <button
+            type="button"
+            className="chip"
+            onClick={() =>
+              navigator.clipboard
+                ?.writeText(guide.example)
+                .then(() => setCopied(true))
+                .catch(() => setCopied(false))
+            }
+          >
+            {copied ? "Copied" : "Copy snippet"}
+          </button>
+          <p className="mt-2 text-sm dim">
+            Then scan again. Go further with{" "}
+            <a href={guide.tool.url} target="_blank" rel="noreferrer">
+              {guide.tool.name}
+            </a>
+            .
+          </p>
+        </div>
+      </details>
+    </li>
   );
 }
