@@ -3,7 +3,22 @@
   publish = "build"
   functions = "netlify/functions"
 
+[build.environment]
+  # Keep the CRA runtime out of index.html: the CSP blocks inline scripts.
+  INLINE_RUNTIME_CHUNK = "false"
+
 [[redirects]]
   from = "/api/scan"
   to = "/.netlify/functions/scan"
   status = 200
+
+# Security headers for static files. Function responses set their own in
+# netlify/functions/scan.ts. The extra style-src, font-src and img-src entries
+# allow Google Fonts and the mShots screenshot.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://s.wordpress.com https://s0.wp.com"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Content-Type-Options = "nosniff"

@@ -144,7 +144,14 @@ async function observatory(host: string): Promise<Report["observatory"]> {
 
 const reply = (statusCode: number, body: object) => ({
   statusCode,
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Content-Type": "application/json",
+    "Content-Security-Policy":
+      "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Content-Type-Options": "nosniff",
+  },
   body: JSON.stringify(body),
 });
 
