@@ -125,6 +125,33 @@ export default function App() {
                     <p className="mt-1 text-slate-700 break-words">
                       {f.detail}
                     </p>
+                    {f.guide && (
+                      <details className="mt-2 text-slate-700">
+                        <summary className="cursor-pointer font-semibold text-blue-800">
+                          How to fix
+                        </summary>
+                        <ol className="mt-2 list-decimal pl-5 space-y-1">
+                          {f.guide.steps.map((step) => (
+                            <li key={step}>{step}</li>
+                          ))}
+                        </ol>
+                        <pre className="mt-2 overflow-x-auto rounded bg-slate-100 p-3 text-sm">
+                          <code>{f.guide.example}</code>
+                        </pre>
+                        <p className="mt-2 text-sm">
+                          Then scan again. Go further with{" "}
+                          <a
+                            className="underline text-blue-800"
+                            target="_blank"
+                            rel="noreferrer"
+                            href={f.guide.tool.url}
+                          >
+                            {f.guide.tool.name}
+                          </a>
+                          .
+                        </p>
+                      </details>
+                    )}
                   </li>
                 ))}
             </ul>

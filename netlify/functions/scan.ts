@@ -4,6 +4,7 @@ import dns from "dns";
 import net from "net";
 import type { TLSSocket } from "tls";
 import type { Finding, Report } from "../../src/types";
+import { guides } from "../../src/guides";
 
 // SSRF protection: never connect to private or reserved addresses.
 const blocked = new net.BlockList();
@@ -44,22 +45,24 @@ function inspect(host: string): Promise<Finding[]> {
           ok: boolean,
           title: string,
           severity: Finding["severity"],
-          fix: string,
+          detail = guides[title].summary,
         ) =>
-          out.push({
-            title,
-            severity: ok ? "pass" : severity,
-            detail: ok ? "In place." : fix,
-          });
+          out.push(
+            ok
+              ? { title, severity: "pass", detail: "In place." }
+              : { title, severity, detail, guide: guides[title] },
+          );
 
         const cert = (res.socket as TLSSocket).getPeerCertificate();
         const days = Math.floor(
           (Date.parse(cert.valid_to) - Date.now()) / 86400000,
         );
+        const expiry = days < 14 ? "high" : days < 30 ? "medium" : "pass";
         out.push({
           title: "TLS certificate",
-          severity: days < 14 ? "high" : days < 30 ? "medium" : "pass",
+          severity: expiry,
           detail: `Expires in ${days} days.`,
+          guide: expiry === "pass" ? undefined : guides["TLS certificate"],
         });
 
         const csp = String(h["content-security-policy"] ?? "");
@@ -67,43 +70,36 @@ function inspect(host: string): Promise<Finding[]> {
           !!h["strict-transport-security"],
           "Strict-Transport-Security",
           "high",
-          "Add: max-age=31536000; includeSubDomains",
         );
         check(
           !!csp,
           "Content-Security-Policy",
           "high",
-          "Start with: default-src 'self', then allow only what you need.",
         );
         check(
           !!h["x-frame-options"] || csp.includes("frame-ancestors"),
           "Clickjacking protection",
           "medium",
-          "Add CSP frame-ancestors 'none' or X-Frame-Options: DENY.",
         );
         check(
           h["x-content-type-options"] === "nosniff",
           "X-Content-Type-Options",
           "medium",
-          "Add: nosniff",
         );
         check(
           !!h["referrer-policy"],
           "Referrer-Policy",
           "low",
-          "Add: strict-origin-when-cross-origin",
         );
         check(
           !!h["permissions-policy"],
           "Permissions-Policy",
           "low",
-          "Disable unused features, e.g. camera=(), microphone=()",
         );
         check(
           !h["x-powered-by"] && !/\d/.test(String(h.server ?? "")),
           "Software version disclosure",
           "low",
-          "Remove X-Powered-By and version numbers from Server.",
         );
 
         const cookies = h["set-cookie"] ?? [];
